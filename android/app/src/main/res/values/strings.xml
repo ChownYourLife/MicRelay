@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MicRelay</string>
+    <string name="tagline">Use this phone as your PC\'s microphone</string>
+
+    <string name="status_stopped">Stopped</string>
+    <string name="status_waiting">Waiting for your PC…</string>
+    <string name="status_streaming">Streaming</string>
+    <string name="detail_stopped">Tap Start, then connect from the MicRelay app on your PC.</string>
+    <string name="detail_waiting">On the PC, pick this phone in MicRelay (or type the address below) and enter the pairing code.</string>
+    <string name="detail_streaming">Sending audio to %1$s</string>
+    <string name="format_info">%1$.1f kHz · %2$s</string>
+
+    <string name="label_address">Phone address</string>
+    <string name="other_address">also %1$s (%2$s)</string>
+    <string name="no_network">Not connected to Wi-Fi</string>
+    <string name="label_code">Pairing code</string>
+    <string name="code_hint">Long-press the code to make a new one.</string>
+    <string name="code_changed">New pairing code. Enter it on your PC to connect again.</string>
+
+    <string name="label_mode">Microphone mode</string>
+    <string name="mode_standard">Standard</string>
+    <string name="mode_voice">Voice (noise and echo reduction)</string>
+    <string name="mode_raw">Raw (no processing)</string>
+
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="footer_hint">MicRelay keeps running with the screen off. Stop it here or from its notification.</string>
+    <string name="mic_permission_needed">MicRelay needs microphone access to work.</string>
+
+    <string name="channel_name">Microphone streaming</string>
+    <string name="notif_waiting">MicRelay is waiting for your PC</string>
+    <string name="notif_waiting_detail">%1$s · code %2$s</string>
+    <string name="notif_streaming">Streaming the microphone to your PC</string>
+    <string name="notif_muted">Microphone muted</string>
+
+    <string name="error_mic">Can\'t open the microphone. Another app may be using it.</string>
+    <string name="error_port">Can\'t open network port %1$d: %2$s</string>
+    <string name="error_service">Couldn\'t start: %1$s</string>
+</resources>

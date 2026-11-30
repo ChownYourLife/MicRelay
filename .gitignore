@@ -1,0 +1,15 @@
+# Android
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+
+# Python / PyInstaller
+__pycache__/
+*.pyc
+windows/build/
+windows/dist/
+windows/*.spec

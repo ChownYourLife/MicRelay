@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#0D9488</color>
+    <color name="bg">#0F1115</color>
+    <color name="card">#1A1D23</color>
+    <color name="text_primary">#F3F4F6</color>
+    <color name="text_secondary">#9CA3AF</color>
+    <color name="code_text">#5EEAD4</color>
+    <color name="status_idle">#9CA3AF</color>
+    <color name="status_waiting">#FBBF24</color>
+    <color name="status_ok">#4ADE80</color>
+    <color name="status_error">#F87171</color>
+    <color name="meter_track">#2A2F37</color>
+    <color name="meter_fill">#22C55E</color>
+</resources>
