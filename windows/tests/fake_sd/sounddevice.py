@@ -36,6 +36,26 @@ for _i, _d in enumerate(_DEVICES):
 
 fail_hostapis: set = set()      # tests can make a host API refuse to open
 streams: list = []              # every OutputStream created
+cable_installed = True          # tests can "uninstall" VB-CABLE...
+_cable_visible = True           # ...which, like real PortAudio, shows only after re-initializing
+reinit_count = 0
+
+
+def _initialize():
+    global _cable_visible, reinit_count
+    _cable_visible = cable_installed
+    reinit_count += 1
+
+
+def _terminate():
+    pass
+
+
+def _device(i):
+    d = dict(_DEVICES[i])
+    if not _cable_visible and d["name"].startswith("CABLE"):
+        d["max_input_channels"] = d["max_output_channels"] = 0
+    return d
 
 
 def query_hostapis(index=None):
@@ -43,7 +63,7 @@ def query_hostapis(index=None):
 
 
 def query_devices(device=None, kind=None):
-    return list(_DEVICES) if device is None else _DEVICES[device]
+    return [_device(i) for i in range(len(_DEVICES))] if device is None else _device(device)
 
 
 class CallbackFlags:

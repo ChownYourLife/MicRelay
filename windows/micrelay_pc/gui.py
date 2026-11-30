@@ -4,13 +4,15 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
 import tkinter as tk
 import webbrowser
 from logging.handlers import RotatingFileHandler
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from . import config as cfgmod
+from . import vbcable
 from .protocol import DEFAULT_PORT
 
 log = logging.getLogger(__name__)
@@ -60,6 +62,9 @@ class MainWindow:
         self._meter_db = -100.0
         self._ticks = 0
         self._buffer_job = None
+        self._install_thread: threading.Thread | None = None
+        self._install_progress: str | None = None
+        self._install_result: tuple | None = None
         self.scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
 
         root.title("MicRelay")
@@ -125,11 +130,19 @@ class MainWindow:
         self.device_box = ttk.Combobox(out, textvariable=self.device_var, state="readonly")
         self.device_box.grid(row=0, column=0, sticky="ew")
         self.device_box.bind("<<ComboboxSelected>>", self._on_device_selected)
-        ttk.Button(out, text="Refresh", command=self._refresh_devices).grid(row=0, column=1, padx=(p(8), 0))
+        ttk.Button(out, text="Refresh", command=lambda: self._refresh_devices(rescan=True)) \
+            .grid(row=0, column=1, padx=(p(8), 0))
         self.device_hint = ttk.Label(out, style="Muted.TLabel", wraplength=p(470), justify="left")
         self.device_hint.grid(row=1, column=0, columnspan=2, sticky="w", pady=(p(6), 0))
-        self.cable_link = ttk.Label(out, text="Download VB-CABLE (free) →", style="Link.TLabel", cursor="hand2")
-        self.cable_link.bind("<Button-1>", lambda _e: webbrowser.open(VB_CABLE_URL))
+        # Shown only while VB-CABLE is missing
+        self.cable_row = ttk.Frame(out)
+        self.install_btn = ttk.Button(self.cable_row, text="Install VB-CABLE", command=self._offer_vbcable)
+        if vbcable.supported():
+            self.install_btn.grid(row=0, column=0, sticky="w")
+        about = ttk.Label(self.cable_row, text="About VB-CABLE (free, by VB-Audio) →", style="Link.TLabel",
+                          cursor="hand2")
+        about.grid(row=0, column=1, sticky="w", padx=(p(12), 0))
+        about.bind("<Button-1>", lambda _e: webbrowser.open(VB_CABLE_URL))
 
         # ---- Sound ----------------------------------------------------------------
         snd = ttk.LabelFrame(outer, text=" Sound ", padding=p(10))
@@ -193,6 +206,10 @@ class MainWindow:
         self._refresh_devices()
         if self.ctl.auto_connect():
             self.code_var.set(self.ctl.cfg.get("last_code", ""))
+        if (vbcable.supported() and self.ctl.cable_device() is None
+                and not self.ctl.cfg.get("vbcable_offered")):
+            # First start without VB-CABLE: offer to install it (once; the button stays)
+            self.root.after(700, lambda: self._offer_vbcable(first_run=True))
         self._tick()
 
     def _report_exception(self, exc_type, exc, tb) -> None:
@@ -209,6 +226,7 @@ class MainWindow:
             if self._ticks % 5 == 0:
                 self._update_phone_list()
             self._ticks += 1
+            self._poll_vbcable_install()
         except Exception:
             log.exception("UI refresh failed")
         finally:
@@ -302,9 +320,13 @@ class MainWindow:
 
     # -- output device -----------------------------------------------------------------------
 
-    def _refresh_devices(self) -> None:
+    def _refresh_devices(self, rescan: bool = False) -> None:
         try:
-            devices = self.ctl.refresh_devices()
+            if rescan:                      # ask Windows again, e.g. after installing a driver
+                self.ctl.rescan_audio()
+                devices = self.ctl.devices
+            else:
+                devices = self.ctl.refresh_devices()
         except Exception as exc:
             log.exception("listing devices failed")
             devices = []
@@ -332,19 +354,126 @@ class MainWindow:
 
     def _update_device_hint(self) -> None:
         dev = self._selected_device()
-        if self.ctl.cable_device() is None:
-            text = ("VB-CABLE isn't installed, so Windows has no virtual microphone for MicRelay yet. "
-                    "Install it, restart MicRelay, and pick “CABLE Input” here. "
-                    "Until then you can choose your speakers to test the phone's audio.")
-            self.cable_link.grid(row=2, column=0, columnspan=2, sticky="w", pady=(self.px(4), 0))
+        missing = self.ctl.cable_device() is None
+        if missing:
+            self.cable_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(self.px(6), 0))
         else:
-            self.cable_link.grid_remove()
-            if dev is not None and dev.is_virtual_cable:
-                text = ("In Discord, Zoom, OBS, games or Windows sound settings, choose "
-                        "“CABLE Output (VB-Audio Virtual Cable)” as the microphone.")
-            else:
-                text = "Audio will play on this device. Pick “CABLE Input” to use the phone as a microphone."
+            self.cable_row.grid_remove()
+        if self._install_thread is not None and self._install_progress:
+            text = self._install_progress
+        elif missing:
+            text = ("VB-CABLE isn't installed yet. MicRelay needs this free virtual audio driver to show up "
+                    "as a microphone in Windows."
+                    + (" Click “Install VB-CABLE” below." if vbcable.supported() else "")
+                    + " Until then you can pick your speakers to test the phone's audio.")
+        elif dev is not None and dev.is_virtual_cable:
+            text = ("In Discord, Zoom, OBS, games or Windows sound settings, choose "
+                    "“CABLE Output (VB-Audio Virtual Cable)” as the microphone.")
+        else:
+            text = "Audio will play on this device. Pick “CABLE Input” to use the phone as a microphone."
         self.device_hint.configure(text=text)
+
+    # -- VB-CABLE installation -------------------------------------------------------------------
+
+    def _offer_vbcable(self, first_run: bool = False) -> None:
+        if first_run:
+            self.ctl.cfg["vbcable_offered"] = True
+            self.ctl.save()
+            if self.ctl.cable_device() is not None:
+                return
+        if self._install_thread is not None:
+            return
+        if not vbcable.supported():
+            webbrowser.open(VB_CABLE_URL)
+            return
+        if messagebox.askyesno(
+                "Install VB-CABLE",
+                "MicRelay needs VB-CABLE, a free virtual audio driver by VB-Audio Software, to show up "
+                "as a microphone in Windows.\n\n"
+                "MicRelay will download it from vb-audio.com and install it. Windows will then ask for "
+                "administrator permission and whether to install the driver: answer Yes and Install.\n\n"
+                "VB-CABLE is donationware. If it's useful to you, you can support its author at "
+                "vb-audio.com.\n\nInstall VB-CABLE now?"):
+            self._start_vbcable_install()
+
+    def _start_vbcable_install(self, zip_path: str | None = None, allowed_signer: str | None = None) -> None:
+        self._install_progress = "Starting the VB-CABLE installation…"
+        self._install_result = None
+        self.install_btn.configure(state="disabled", text="Installing…")
+
+        def progress(message: str, _fraction) -> None:
+            self._install_progress = message
+
+        def work() -> None:
+            try:
+                allow = (lambda subject: subject == allowed_signer) if allowed_signer else None
+                self._install_result = ("ok", vbcable.install(progress, zip_path=zip_path, allow_signer=allow))
+            except vbcable.Cancelled as exc:
+                self._install_result = ("cancelled", str(exc))
+            except vbcable.UntrustedSigner as exc:
+                self._install_result = ("untrusted", exc.subject, zip_path)
+            except vbcable.DownloadError as exc:
+                self._install_result = ("download", str(exc))
+            except vbcable.InstallError as exc:
+                self._install_result = ("error", str(exc))
+            except Exception as exc:
+                log.exception("VB-CABLE installation crashed")
+                self._install_result = ("error", f"Unexpected error: {exc}")
+
+        self._install_thread = threading.Thread(target=work, name="MicRelay-vbcable", daemon=True)
+        self._install_thread.start()
+        self._update_device_hint()
+
+    def _poll_vbcable_install(self) -> None:
+        thread = self._install_thread
+        if thread is None:
+            return
+        if thread.is_alive() or self._install_result is None:
+            if self._install_progress:
+                self.device_hint.configure(text=self._install_progress)
+            return
+        result, self._install_thread = self._install_result, None
+        self.install_btn.configure(state="normal", text="Install VB-CABLE")
+        kind = result[0]
+        if kind == "ok":
+            found = False
+            try:
+                found = self.ctl.rescan_audio(prefer_cable=True)
+            except Exception:
+                log.exception("re-reading audio devices failed")
+            self._refresh_devices()
+            if found:
+                messagebox.showinfo(
+                    "MicRelay", "VB-CABLE is installed.\n\nMicRelay now sends the phone's audio to "
+                    "“CABLE Input”. In Discord, Zoom, OBS or Windows sound settings, choose "
+                    "“CABLE Output (VB-Audio Virtual Cable)” as the microphone.")
+            else:
+                messagebox.showinfo(
+                    "MicRelay", "The VB-CABLE installer has finished, but Windows hasn't shown the new "
+                    "audio devices yet.\n\nRestart your PC, then open MicRelay again.")
+        elif kind == "untrusted":
+            if messagebox.askyesno(
+                    "MicRelay", "The VB-CABLE installer has a valid digital signature, but from an unexpected "
+                    f"publisher:\n\n{result[1]}\n\nRun it anyway?"):
+                self._start_vbcable_install(zip_path=result[2], allowed_signer=result[1])
+                return
+        elif kind == "download":
+            choice = messagebox.askyesnocancel(
+                "MicRelay", f"{result[1]}\n\nYou can download VB-CABLE yourself, and MicRelay will install "
+                "it from the zip file.\n\nYes: choose a VB-CABLE zip you've already downloaded\n"
+                "No: open vb-audio.com to download it")
+            if choice is True:
+                path = filedialog.askopenfilename(
+                    title="Choose the VB-CABLE driver pack (VBCABLE_Driver_Pack….zip)",
+                    filetypes=[("VB-CABLE driver pack", "*.zip"), ("All files", "*.*")])
+                if path:
+                    self._start_vbcable_install(zip_path=path)
+                    return
+            elif choice is False:
+                webbrowser.open(VB_CABLE_URL)
+        elif kind == "error":
+            messagebox.showerror("MicRelay", f"VB-CABLE couldn't be installed.\n\n{result[1]}")
+        self._update_device_hint()
 
     # -- sound controls ------------------------------------------------------------------------
 

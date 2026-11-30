@@ -24,17 +24,12 @@ the same way.
 - An Android phone with Android 6.0 or newer
 - A Windows 10 or 11 PC
 - Both on the same network: the same Wi-Fi, the phone's hotspot, or USB tethering
-- [VB-CABLE](https://vb-audio.com/Cable/) (free donationware from VB-Audio)
+- [VB-CABLE](https://vb-audio.com/Cable/), free donationware from VB-Audio. The PC
+  app installs it for you.
 
 ## Setup
 
-### 1. Install VB-CABLE on the PC
-
-Download it from <https://vb-audio.com/Cable/>, unzip it, run `VBCABLE_Setup_x64.exe`
-as administrator, then reboot. Windows now has a playback device called
-**CABLE Input** and a recording device called **CABLE Output**.
-
-### 2. Build and install the Android app
+### 1. Build and install the Android app
 
 Pick one:
 
@@ -54,7 +49,7 @@ apps" when asked. Or run `adb install app-debug.apk`.
 > repository. If that's blocked on your network, set a proxy in Android Studio
 > (*Settings → HTTP Proxy*) or use the GitHub Actions route.
 
-### 3. Run the Windows app
+### 2. Run the Windows app and let it install VB-CABLE
 
 Pick one:
 
@@ -65,7 +60,24 @@ Pick one:
   build it.
 - **From GitHub Actions:** download the `MicRelay-windows` artifact.
 
-### 4. Connect
+The first time it starts without VB-CABLE, MicRelay offers to install it; click
+**Yes**. There's also an **Install VB-CABLE** button under *Send audio to*.
+MicRelay downloads the official package from vb-audio.com, checks that its
+installer is digitally signed by VB-Audio, and runs it. Windows then asks for
+administrator permission and whether to install the driver: answer **Yes** and
+**Install**. That driver prompt can't be skipped, by MicRelay or anyone else.
+
+Afterwards Windows has a playback device called **CABLE Input** and a recording
+device called **CABLE Output**, and MicRelay switches to CABLE Input by itself. If
+they don't appear, restart the PC.
+
+MicRelay doesn't bundle VB-CABLE, because VB-Audio's terms don't allow
+redistributing it; it always comes straight from VB-Audio. If vb-audio.com can't
+be reached from your network, download `VBCABLE_Driver_PackNN.zip` there yourself
+and choose that file when MicRelay asks. On the command line:
+`python -m micrelay_pc --install-vbcable [--zip FILE]`.
+
+### 3. Connect
 
 1. **On the phone:** open MicRelay and tap **Start**, allowing microphone and
    notification access. The app shows the phone's address and a 6-digit
@@ -114,6 +126,7 @@ MicRelay finds it again by itself.
 | Crackles or short dropouts | Raise the latency buffer. Use 5 GHz Wi-Fi or USB tethering, and keep the phone near the router. |
 | Too quiet | Raise **Gain** on the PC, or try **Standard** or **Voice** mode. Raw mode is quieter on many phones. |
 | Others hear an echo | Use **Voice** mode on the phone, or headphones. |
+| VB-CABLE install fails, or CABLE devices don't appear | Restart the PC first. If it still fails, install it by hand: unzip the pack from vb-audio.com, right-click `VBCABLE_Setup_x64.exe` → *Run as administrator* → *Install Driver*, then reboot. |
 | No sound in Discord or Zoom | The app's input must be **CABLE Output**. MicRelay's output must be **CABLE Input**. |
 | SmartScreen or antivirus warns about MicRelay.exe | The EXE is unsigned, and PyInstaller builds are sometimes flagged. Run from source with `run.bat` instead. |
 

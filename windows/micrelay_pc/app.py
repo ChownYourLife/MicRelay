@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from . import config as cfgmod
 from . import protocol as P
-from .audio_out import AudioOutput, OutputDevice, find_virtual_cable, list_output_devices
+from .audio_out import AudioOutput, OutputDevice, find_virtual_cable, list_output_devices, reinit_portaudio
 from .client import RelayClient, parse_code, parse_host
 from .discovery import Discovery, PhoneInfo
 from .jitter import JitterBuffer
@@ -73,6 +73,30 @@ class Controller:
 
     def cable_device(self) -> OutputDevice | None:
         return find_virtual_cable(self.devices)
+
+    def rescan_audio(self, prefer_cable: bool = False) -> bool:
+        """Read Windows' device list again (e.g. after installing VB-CABLE).
+
+        With ``prefer_cable`` the audio moves to VB-CABLE if it's now there;
+        otherwise it stays on the device in use. Returns True if VB-CABLE is found."""
+        was_running = self.output.running
+        previous = self.output.device
+        if was_running:
+            self.output.stop()
+        if not reinit_portaudio():
+            log.warning("this sounddevice version can't re-read devices; restart MicRelay")
+        self.refresh_devices()
+        cable = self.cable_device()
+        if cable is not None and prefer_cable:
+            self.cfg["output"] = cable.name
+            self.save()
+        if was_running:
+            target = ((cable if prefer_cable else None)
+                      or (self.device_by_name(previous.name) if previous else None)
+                      or self.preferred_device())
+            if target is not None:
+                self.output.start(target)
+        return cable is not None
 
     def preferred_device(self) -> OutputDevice | None:
         saved = self.cfg.get("output") or ""

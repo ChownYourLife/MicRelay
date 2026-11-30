@@ -26,11 +26,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--buffer", type=int, help="latency buffer in ms (20-300)")
     ap.add_argument("--gain", type=float, help="gain in dB (-12 to 30)")
     ap.add_argument("--seconds", type=float, default=0.0, help="stop after this many seconds (default: until Ctrl+C)")
+    ap.add_argument("--install-vbcable", action="store_true",
+                    help="download VB-CABLE from vb-audio.com and install it (Windows asks for permission)")
+    ap.add_argument("--zip", help="with --install-vbcable: install from this VBCABLE_Driver_Pack zip instead")
+    ap.add_argument("--yes", action="store_true", help="with --install-vbcable: don't ask for confirmation")
+    ap.add_argument("--vbcable-check", action="store_true",
+                    help="download and verify the VB-CABLE package without installing it")
+    ap.add_argument("--keep", metavar="DIR", help="with --vbcable-check: keep the downloaded files in DIR")
     ap.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    if args.vbcable_check:
+        return _vbcable_check(args.keep)
+    if args.install_vbcable:
+        return _install_vbcable(args.zip, args.yes)
 
     if args.discover:
         from .discovery import Discovery
@@ -105,3 +117,55 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         ctl.shutdown()
     return exit_code
+
+
+def _printer():
+    """Progress callback that doesn't print every percent of a download."""
+    last = {"text": None, "bucket": -1}
+
+    def progress(message: str, fraction) -> None:
+        stem = message.split("…")[0]
+        bucket = int(fraction * 4) if fraction is not None else -1
+        if stem != last["text"] or bucket > last["bucket"]:
+            print(message, flush=True)
+            last["text"], last["bucket"] = stem, bucket
+    return progress
+
+
+def _vbcable_check(keep: str | None) -> int:
+    import json
+    from . import vbcable
+    try:
+        info = vbcable.check_download(_printer(), keep_dir=keep)
+    except vbcable.InstallError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps(info, indent=2))
+    if not vbcable.supported():
+        return 0
+    return 0 if info["signature"] == "Valid" and info["trusted"] else 2
+
+
+def _install_vbcable(zip_path: str | None, assume_yes: bool) -> int:
+    from . import vbcable
+    if not vbcable.supported():
+        print("Automatic installation only works on Windows. Get VB-CABLE from https://vb-audio.com/Cable/",
+              file=sys.stderr)
+        return 2
+    if not assume_yes:
+        answer = input("Download VB-CABLE (free, by VB-Audio Software) from vb-audio.com and install it? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            return 1
+    try:
+        code = vbcable.install(_printer(), zip_path=zip_path)
+    except vbcable.InstallError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(f"Installer exit code: {code}")
+    from .audio_out import find_virtual_cable, list_output_devices
+    cable = find_virtual_cable(list_output_devices())
+    if cable is None:
+        print("VB-CABLE was installed, but Windows doesn't show its devices yet. Restart the PC.")
+        return 3
+    print(f"VB-CABLE is ready: {cable.name}")
+    return 0

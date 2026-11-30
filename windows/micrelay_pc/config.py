@@ -17,6 +17,7 @@ DEFAULTS = {
     "buffer_ms": 60,
     "gain_db": 0.0,
     "auto_connect": False,
+    "vbcable_offered": False,  # already offered to install VB-CABLE at start-up
 }
 
 

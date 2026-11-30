@@ -83,6 +83,18 @@ def list_output_devices() -> list[OutputDevice]:
     return result
 
 
+def reinit_portaudio() -> bool:
+    """Make PortAudio list devices again (it reads them once, at start-up).
+    Every stream must be closed first. Returns False if this sounddevice can't."""
+    sd = _sd()
+    terminate, initialize = getattr(sd, "_terminate", None), getattr(sd, "_initialize", None)
+    if not (callable(terminate) and callable(initialize)):
+        return False
+    terminate()
+    initialize()
+    return True
+
+
 def find_virtual_cable(devices: list[OutputDevice]) -> OutputDevice | None:
     for check in (lambda n: n.startswith("cable input"),
                   lambda n: n.startswith("cable in "),
