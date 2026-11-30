@@ -99,6 +99,7 @@ MicRelay finds it again by itself.
 |---|---|---|
 | Phone | Microphone mode | **Standard** (the phone's normal mic), **Voice** (noise and echo reduction, best for calls on speakers), **Raw** (no processing, best for music and recording) |
 | Phone | Mute | Sends silence. Also available in the notification. |
+| Phone | Keep screen on while running | On by default. Keeps the screen on while MicRelay is open, and darkens it after 30 s without a touch. Android slows Wi-Fi down when the screen is off, which makes the sound choppy. |
 | PC | Latency buffer | Default 60 ms. Lower means less delay but more risk of dropouts. Try 30–40 ms on good 5 GHz Wi-Fi, or 100 ms or more if you hear crackles. |
 | PC | Gain | Boosts or reduces the level (−12 to +30 dB). |
 | PC | Mute | Silences the virtual microphone without disconnecting. |
@@ -111,9 +112,14 @@ MicRelay finds it again by itself.
 - **No router?** Turn on the phone's hotspot and connect the PC to it.
 - **Hear yourself:** in Windows *Sound Control Panel → Recording → CABLE Output →
   Properties → Listen*, tick *Listen to this device*.
-- **Long sessions:** keep the phone charging. If MicRelay stops when the screen is
-  off (common on Xiaomi, Huawei, Samsung and OnePlus phones), set its battery
-  usage to *Unrestricted* in Android's app settings.
+- **Clear sound for long sessions:** leave MicRelay open on the phone instead of
+  locking it. With **Keep screen on** (the default), it keeps the screen on but
+  turns it black at minimum brightness after 30 seconds, so it uses very little
+  battery. Tap the screen, or press Back, to see the controls again. Keeping the
+  phone charging helps too.
+- **If MicRelay stops in the background** (common on Xiaomi, Huawei, Samsung and
+  OnePlus phones), set its battery usage to *Unrestricted* in Android's app
+  settings.
 
 ## Troubleshooting
 
@@ -123,6 +129,7 @@ MicRelay finds it again by itself.
 | "answered, but MicRelay isn't running there" | Tap **Start** in the phone app. |
 | Stuck on "Connecting…" | A **VPN** on the phone or the PC may be capturing local traffic. Turn it off, or enable "bypass LAN" / "allow LAN traffic" in the VPN app. Also check that both devices really are on the same Wi-Fi. |
 | "Wrong pairing code" | Type the code currently shown on the phone. Long-pressing it on the phone creates a new code. |
+| Sound turns choppy when the phone's screen goes off | Keep MicRelay open with **Keep screen on** switched on, and don't press the power button; MicRelay darkens the screen itself. Android only allows Wi-Fi's low-latency mode while the app is on screen and the screen is on. |
 | Crackles or short dropouts | Raise the latency buffer. Use 5 GHz Wi-Fi or USB tethering, and keep the phone near the router. |
 | Too quiet | Raise **Gain** on the PC, or try **Standard** or **Voice** mode. Raw mode is quieter on many phones. |
 | Others hear an echo | Use **Voice** mode on the phone, or headphones. |

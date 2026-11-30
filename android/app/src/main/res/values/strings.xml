@@ -27,7 +27,9 @@
     <string name="stop">Stop</string>
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
-    <string name="footer_hint">MicRelay keeps running with the screen off. Stop it here or from its notification.</string>
+    <string name="keep_awake">Keep screen on while running</string>
+    <string name="footer_hint">Android slows down Wi-Fi when the screen turns off, which makes the sound choppy. For clear sound, leave MicRelay open: it keeps the screen on and turns it dark after 30 seconds. Stop MicRelay here or from its notification.</string>
+    <string name="dim_hint">Screen kept on for clear sound · tap to wake</string>
     <string name="mic_permission_needed">MicRelay needs microphone access to work.</string>
 
     <string name="channel_name">Microphone streaming</string>

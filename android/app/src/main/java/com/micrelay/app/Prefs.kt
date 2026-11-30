@@ -14,6 +14,7 @@ object Prefs {
     private const val KEY_CODE = "code"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_MODE = "mode"
+    private const val KEY_KEEP_AWAKE = "keep_awake"
 
     private val random = SecureRandom()
 
@@ -49,6 +50,13 @@ object Prefs {
             p.edit().putInt(KEY_DEVICE_ID, id).apply()
         }
         return id
+    }
+
+    /** Keep the screen on (dark) while running: Android throttles Wi-Fi when it's off. */
+    fun keepAwake(c: Context): Boolean = prefs(c).getBoolean(KEY_KEEP_AWAKE, true)
+
+    fun setKeepAwake(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_KEEP_AWAKE, on).apply()
     }
 
     fun mode(c: Context): Int = prefs(c).getInt(KEY_MODE, MODE_STANDARD).coerceIn(MODE_STANDARD, MODE_RAW)

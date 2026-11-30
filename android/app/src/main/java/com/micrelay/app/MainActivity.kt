@@ -10,6 +10,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -18,6 +21,7 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.random.Random
 
 class MainActivity : Activity() {
 
@@ -25,6 +29,8 @@ class MainActivity : Activity() {
         const val REQUEST_PERMISSIONS = 1
         const val REFRESH_MS = 100L
         const val ADDRESS_REFRESH_MS = 2000L
+        const val DIM_AFTER_MS = 30_000L       // darken the kept-on screen after this long untouched
+        const val SHIFT_EVERY_MS = 60_000L     // move the dark-screen text now and then (OLED burn-in)
     }
 
     private lateinit var statusText: TextView
@@ -36,11 +42,20 @@ class MainActivity : Activity() {
     private lateinit var codeText: TextView
     private lateinit var modeSpinner: Spinner
     private lateinit var muteSwitch: Switch
+    private lateinit var keepAwakeSwitch: Switch
     private lateinit var startButton: Button
+    private lateinit var dimOverlay: View
+    private lateinit var dimContent: View
+    private lateinit var dimStatus: TextView
+    private lateinit var dimLevel: ProgressBar
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastAddressRefresh = 0L
     private var updatingViews = false
+    private var lastInteraction = 0L
+    private var keepingScreenOn = false
+    private var dimmed = false
+    private var lastShift = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -62,7 +77,12 @@ class MainActivity : Activity() {
         codeText = findViewById(R.id.code)
         modeSpinner = findViewById(R.id.mode)
         muteSwitch = findViewById(R.id.mute)
+        keepAwakeSwitch = findViewById(R.id.keep_awake)
         startButton = findViewById(R.id.start_stop)
+        dimOverlay = findViewById(R.id.dim_overlay)
+        dimContent = findViewById(R.id.dim_content)
+        dimStatus = findViewById(R.id.dim_status)
+        dimLevel = findViewById(R.id.dim_level)
 
         val modes = arrayOf(getString(R.string.mode_standard), getString(R.string.mode_voice), getString(R.string.mode_raw))
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, modes)
@@ -90,6 +110,13 @@ class MainActivity : Activity() {
             }
         }
 
+        keepAwakeSwitch.isChecked = Prefs.keepAwake(this)
+        keepAwakeSwitch.setOnCheckedChangeListener { _, checked ->
+            Prefs.setKeepAwake(this, checked)
+            if (!checked) undim()
+        }
+        dimOverlay.setOnClickListener { undim() }
+
         startButton.setOnClickListener {
             if (RelayState.running) startService(serviceIntent(MicService.ACTION_STOP)) else startRelay()
         }
@@ -106,12 +133,24 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         lastAddressRefresh = 0L
+        undim()
         handler.post(ticker)
     }
 
     override fun onPause() {
         handler.removeCallbacks(ticker)
+        undim()
         super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastInteraction = SystemClock.elapsedRealtime()
+    }
+
+    @Deprecated("Back while dark only wakes the screen")
+    override fun onBackPressed() {
+        if (dimmed) undim() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     // --- starting the service ---------------------------------------------------------------
@@ -201,6 +240,84 @@ class MainActivity : Activity() {
         if (now - lastAddressRefresh >= ADDRESS_REFRESH_MS) {
             lastAddressRefresh = now
             showAddresses()
+        }
+        updateScreen(running, now)
+    }
+
+    // --- keeping the screen on ------------------------------------------------------------------
+    // With the screen off, Android puts Wi-Fi into power save, which makes the audio choppy.
+    // The low-latency Wi-Fi lock MicService holds only works while this screen is visible and
+    // on, so while running we keep it on, and turn it into a black, minimum-brightness screen
+    // after a while so it costs almost no battery.
+
+    private fun updateScreen(running: Boolean, now: Long) {
+        val keepOn = running && keepAwakeSwitch.isChecked
+        if (keepOn != keepingScreenOn) {
+            keepingScreenOn = keepOn
+            if (keepOn) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        if (!keepOn) {
+            if (dimmed) undim()
+            return
+        }
+        if (!dimmed && now - lastInteraction >= DIM_AFTER_MS) dim()
+        if (dimmed) {
+            dimStatus.text = statusText.text
+            dimLevel.progress = levelBar.progress
+            if (now - lastShift >= SHIFT_EVERY_MS) {
+                lastShift = now
+                val range = 48f * resources.displayMetrics.density
+                dimContent.translationX = (Random.nextFloat() - 0.5f) * 2f * range
+                dimContent.translationY = (Random.nextFloat() - 0.5f) * 2f * range
+            }
+        }
+    }
+
+    private fun dim() {
+        dimmed = true
+        lastShift = SystemClock.elapsedRealtime()
+        dimStatus.text = statusText.text
+        dimOverlay.visibility = View.VISIBLE
+        setBrightness(0.01f)
+        setSystemBarsHidden(true)
+    }
+
+    private fun undim() {
+        lastInteraction = SystemClock.elapsedRealtime()
+        if (!dimmed) return
+        dimmed = false
+        dimOverlay.visibility = View.GONE
+        setBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        setSystemBarsHidden(false)
+    }
+
+    private fun setBrightness(value: Float) {
+        val attrs = window.attributes
+        attrs.screenBrightness = value
+        window.attributes = attrs
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setSystemBarsHidden(hidden: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val controller = window.insetsController ?: return
+            if (hidden) {
+                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsets.Type.systemBars())
+            } else {
+                controller.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = if (hidden) {
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            } else {
+                View.SYSTEM_UI_FLAG_VISIBLE
+            }
         }
     }
 
