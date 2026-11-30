@@ -67,6 +67,10 @@ class PackSelectionTest(unittest.TestCase):
         self.assertEqual(vbcable.choose_installer(names, "arm64"), "Pack46/VBCABLE_Setup_ARM64.exe")
         with self.assertRaises(vbcable.InstallError):   # an x64 driver can't run on ARM64
             vbcable.choose_installer(names[:2], "arm64")
+        # Pack46's real layout: no ARM64 setup, but the x64 setup ships an ARM64 driver
+        pack46 = ["VBCABLE_Setup.exe", "VBCABLE_Setup_x64.exe", "vbaudio_cable64_win10.sys",
+                  "vbaudio_cable64arm_win10.sys"]
+        self.assertEqual(vbcable.choose_installer(pack46, "arm64"), "VBCABLE_Setup_x64.exe")
         with self.assertRaises(vbcable.InstallError):
             vbcable.choose_installer(["readme.txt"], "x64")
 

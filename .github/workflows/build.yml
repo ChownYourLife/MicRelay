@@ -61,6 +61,8 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

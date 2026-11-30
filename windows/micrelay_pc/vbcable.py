@@ -161,6 +161,8 @@ def choose_installer(names: list[str], arch: str | None = None) -> str:
         if m:
             setups[(m.group(1) or "").lower()] = name
     wanted = {"arm64": ["arm64", "arm", "a64"], "x64": ["x64", "amd64", "64"], "x86": ["", "x86", "32"]}[arch]
+    if arch == "arm64" and any(re.search(r"arm.*\.sys$", n, re.IGNORECASE) for n in names):
+        wanted.append("x64")    # newer packs: the x64 setup also installs the included ARM64 driver
     for suffix in wanted:
         if suffix in setups:
             return setups[suffix]
@@ -182,20 +184,33 @@ def extract(zip_path: str, dest_dir: str) -> str:
         return os.path.join(root, *choose_installer(zf.namelist()).split("/"))
 
 
+def _windows_powershell() -> str:
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                       "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return exe if os.path.isfile(exe) else "powershell.exe"
+
+
 def signature(path: str) -> tuple[str, str]:
     """Windows' verdict on the file's digital signature: (status, signer subject)."""
     script = ("$s = Get-AuthenticodeSignature -LiteralPath $env:MICRELAY_CHECK_FILE; "
               "Write-Output ([string]$s.Status); Write-Output ([string]$s.SignerCertificate.Subject)")
+    env = dict(os.environ, MICRELAY_CHECK_FILE=path)
+    # A module path inherited from PowerShell 7 makes Windows PowerShell load the wrong
+    # security module; without it, Windows PowerShell uses its own defaults.
+    env.pop("PSModulePath", None)
     try:
         result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-            capture_output=True, text=True, timeout=90,
-            env=dict(os.environ, MICRELAY_CHECK_FILE=path),
+            [_windows_powershell(), "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=90, env=env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as exc:
         raise InstallError(f"Couldn't check the installer's signature: {exc}") from exc
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    return (lines[0] if lines else "Unknown"), (lines[1] if len(lines) > 1 else "")
+    if not lines:
+        log.warning("signature check gave no answer (exit %s): %s", result.returncode, result.stderr.strip())
+        detail = result.stderr.strip().splitlines()
+        return "Unknown" + (f" ({detail[0][:160]})" if detail else ""), ""
+    return lines[0], (lines[1] if len(lines) > 1 else "")
 
 
 def is_trusted_signer(subject: str) -> bool:
