@@ -127,6 +127,7 @@ MicRelay finds it again by itself.
 | Too quiet | Raise **Gain** on the PC, or try **Standard** or **Voice** mode. Raw mode is quieter on many phones. |
 | Others hear an echo | Use **Voice** mode on the phone, or headphones. |
 | VB-CABLE install fails, or CABLE devices don't appear | Restart the PC first. If it still fails, install it by hand: unzip the pack from vb-audio.com, right-click `VBCABLE_Setup_x64.exe` → *Run as administrator* → *Install Driver*, then reboot. |
+| An app can't use CABLE Output at all | In Windows *Settings → Privacy & security → Microphone*, turn on microphone access and "Let desktop apps access your microphone". |
 | No sound in Discord or Zoom | The app's input must be **CABLE Output**. MicRelay's output must be **CABLE Input**. |
 | SmartScreen or antivirus warns about MicRelay.exe | The EXE is unsigned, and PyInstaller builds are sometimes flagged. Run from source with `run.bat` instead. |
 
