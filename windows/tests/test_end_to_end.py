@@ -54,13 +54,12 @@ class EndToEndTest(unittest.TestCase):
         self.assertLess(snap["loss_pct"], 1.0)
         stream = ctl.output._stream
         self.assertEqual(stream.samplerate, 44100)            # CABLE Input runs at 44.1 kHz: resampled
-        audio = stream.audio()[:, 0]
-        last = audio[-44100:]
-        f, amp, snr = helpers.tone_fit(last, 44100, 440.0)
+        audio = stream.audio()           # one snapshot: playback keeps running meanwhile
+        f, amp, snr = helpers.tone_fit(audio[-44100:, 0], 44100, 440.0)
         self.assertAlmostEqual(f, 440.0, delta=1.0)
         self.assertAlmostEqual(amp, 0.3, delta=0.02)
         self.assertGreater(snr, 30, f"audio is distorted or has gaps (SNR {snr:.1f} dB)")
-        self.assertTrue(np.allclose(stream.audio()[-4410:, 0], stream.audio()[-4410:, 1]))  # same on both channels
+        self.assertTrue(np.array_equal(audio[-4410:, 0], audio[-4410:, 1]))  # same on both channels
         # Disconnecting tells the phone right away (BYE), so it stops streaming
         ctl.disconnect()
         if not self.phone.external:
