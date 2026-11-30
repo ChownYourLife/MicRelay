@@ -194,10 +194,11 @@ def signature(path: str) -> tuple[str, str]:
     """Windows' verdict on the file's digital signature: (status, signer subject)."""
     script = ("$s = Get-AuthenticodeSignature -LiteralPath $env:MICRELAY_CHECK_FILE; "
               "Write-Output ([string]$s.Status); Write-Output ([string]$s.SignerCertificate.Subject)")
-    env = dict(os.environ, MICRELAY_CHECK_FILE=path)
     # A module path inherited from PowerShell 7 makes Windows PowerShell load the wrong
-    # security module; without it, Windows PowerShell uses its own defaults.
-    env.pop("PSModulePath", None)
+    # security module; without it, Windows PowerShell uses its own defaults. (Python keeps
+    # Windows environment names upper-case, so compare case-insensitively.)
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    env["MICRELAY_CHECK_FILE"] = path
     try:
         result = subprocess.run(
             [_windows_powershell(), "-NoProfile", "-NonInteractive", "-Command", script],
