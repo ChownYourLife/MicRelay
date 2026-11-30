@@ -74,6 +74,13 @@ class Controller:
     def cable_device(self) -> OutputDevice | None:
         return find_virtual_cable(self.devices)
 
+    def default_output_name(self) -> str | None:
+        """Windows' current default playback device (as of the last device scan)."""
+        for d in self.devices:
+            if d.is_default:
+                return d.name
+        return None
+
     def rescan_audio(self, prefer_cable: bool = False) -> bool:
         """Read Windows' device list again (e.g. after installing VB-CABLE).
 

@@ -45,23 +45,42 @@ def main() -> int:
             return 1
 
         apis = sd.query_hostapis()
-        inputs = [(i, d) for i, d in enumerate(sd.query_devices())
+        devices = sd.query_devices()
+        for i, d in enumerate(devices):
+            if "cable" in d["name"].lower():
+                print(f"  [{i}] {d['name']} | {apis[d['hostapi']]['name']} | in {d['max_input_channels']}"
+                      f" out {d['max_output_channels']} | {d['default_samplerate']:.0f} Hz")
+        order = {"Windows WASAPI": 0, "MME": 1, "Windows DirectSound": 2}
+        inputs = [(i, d) for i, d in enumerate(devices)
                   if d["max_input_channels"] > 0 and d["name"].lower().startswith("cable output")]
-        inputs.sort(key=lambda item: 0 if apis[item[1]["hostapi"]]["name"] == "Windows WASAPI" else 1)
+        inputs.sort(key=lambda item: order.get(apis[item[1]["hostapi"]]["name"], 9))
         if not inputs:
             print("FAIL: no CABLE Output device to record from")
             return 1
-        index, dev = inputs[0]
-        rate = int(dev["default_samplerate"])
-        print(f"recording [{index}] {dev['name']} via {apis[dev['hostapi']]['name']} at {rate} Hz")
         time.sleep(1.0)
-        rec = sd.rec(int(3 * rate), samplerate=rate, channels=1, dtype="float32", device=index)
-        sd.wait()
+        rec = rate = None
+        for index, dev in inputs:                  # try each audio API and channel layout
+            for channels in sorted({min(2, dev["max_input_channels"]), 1}, reverse=True):
+                rate = int(dev["default_samplerate"])
+                label = f"[{index}] {dev['name']} via {apis[dev['hostapi']]['name']}, {channels} ch at {rate} Hz"
+                try:
+                    rec = sd.rec(int(3 * rate), samplerate=rate, channels=channels, dtype="float32", device=index)
+                    sd.wait()
+                    print("recorded", label)
+                    break
+                except sd.PortAudioError as exc:
+                    print(f"  can't record {label}: {exc}")
+                    rec = None
+            if rec is not None:
+                break
+        if rec is None:
+            print("FAIL: couldn't record from CABLE Output")
+            return 1
     finally:
         ctl.shutdown()
         phone.stop()
 
-    x = rec[int(0.5 * rate):, 0].astype(np.float64)
+    x = rec[int(0.5 * rate):].mean(axis=1).astype(np.float64)
     x -= x.mean()
     rms = float(np.sqrt(np.mean(x ** 2)))
     spectrum = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2

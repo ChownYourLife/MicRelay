@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from . import __version__
 from . import config as cfgmod
 from . import vbcable
+from .audio_out import is_cable_name
 from .protocol import DEFAULT_PORT
 
 log = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ class MainWindow:
         self._install_thread: threading.Thread | None = None
         self._install_progress: str | None = None
         self._install_result: tuple | None = None
+        self._default_before: str | None = None
         self.scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
 
         root.title("MicRelay")
@@ -399,6 +401,7 @@ class MainWindow:
     def _start_vbcable_install(self, zip_path: str | None = None, allowed_signer: str | None = None) -> None:
         self._install_progress = "Starting the VB-CABLE installation…"
         self._install_result = None
+        self._default_before = self.ctl.default_output_name()
         self.install_btn.configure(state="disabled", text="Installing…")
 
         def progress(message: str, _fraction) -> None:
@@ -447,6 +450,19 @@ class MainWindow:
                     "MicRelay", "VB-CABLE is installed.\n\nMicRelay now sends the phone's audio to "
                     "“CABLE Input”. In Discord, Zoom, OBS or Windows sound settings, choose "
                     "“CABLE Output (VB-Audio Virtual Cable)” as the microphone.")
+                now_default = self.ctl.default_output_name()
+                before = getattr(self, "_default_before", None)
+                if now_default and is_cable_name(now_default) and not (before and is_cable_name(before)):
+                    # Windows sometimes makes the new cable the default playback device,
+                    # which silences the speakers for everything else.
+                    if messagebox.askyesno(
+                            "MicRelay", "Windows has made VB-CABLE your default playback device, so your "
+                            "PC's other sounds now go into the cable instead of your speakers.\n\n"
+                            "Open Sound settings to choose your speakers again?"):
+                        try:
+                            os.startfile("ms-settings:sound")
+                        except (OSError, AttributeError):
+                            webbrowser.open("ms-settings:sound")
             else:
                 messagebox.showinfo(
                     "MicRelay", "The VB-CABLE installer has finished, but Windows hasn't shown the new "
