@@ -55,37 +55,56 @@ jobs:
       - run: python -m unittest discover -s windows/tests -v
 
   release:
-    # Pushing a tag like v1.2.0 publishes a GitHub release with the APK and EXE attached.
+    # Publishes a GitHub release (tag v<version>) with the APK and EXE attached the first
+    # time a new version reaches main. Bump the version in build.gradle.kts and
+    # __init__.py to release; pushes that keep the same version change nothing.
     name: Publish GitHub release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [android, windows, tests]
     runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
-      - name: Collect the builds
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Work out the version
+        id: version
         run: |
+          android=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' android/app/build.gradle.kts)
+          pc=$(sed -nE 's/^__version__ = "([^"]+)".*/\1/p' windows/micrelay_pc/__init__.py)
+          echo "Android app $android, PC app $pc"
+          if [ -z "$android" ] || [ "$android" != "$pc" ]; then
+            echo "::error::Keep versionName (android/app/build.gradle.kts) and __version__ (windows/micrelay_pc/__init__.py) equal"
+            exit 1
+          fi
+          echo "version=$android" >> "$GITHUB_OUTPUT"
+          if gh release view "v$android" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "v$android is already released; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Collect the builds
+        if: steps.version.outputs.new == 'true'
+        run: |
+          version="${{ steps.version.outputs.version }}"
           gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --name MicRelay-android --dir dl/android
           gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --name MicRelay-windows --dir dl/windows
-          version="${GITHUB_REF_NAME#v}"
           mkdir -p release
           cp dl/android/app-debug.apk "release/MicRelay-${version}-android.apk"
           cp dl/windows/MicRelay.exe "release/MicRelay-${version}-windows.exe"
           ls -l release
-      - name: Create or update the release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Create the release
+        if: steps.version.outputs.new == 'true'
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "${{ github.repository }}" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" release/* --clobber --repo "${{ github.repository }}"
-          else
-            gh release create "$GITHUB_REF_NAME" release/* --repo "${{ github.repository }}" --verify-tag \
-              --title "MicRelay ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes
-          fi
+          version="${{ steps.version.outputs.version }}"
+          gh release create "v${version}" release/* --repo "${{ github.repository }}" --target "$GITHUB_SHA" \
+            --title "MicRelay ${version}" --notes-file .github/release-notes.md --generate-notes
 
   vbcable:
     # Installs the real VB-CABLE driver on a throwaway Windows VM with MicRelay's own

@@ -143,15 +143,13 @@ The PC app writes a log to `%APPDATA%\MicRelay\micrelay.log`.
 
 ## Releases
 
-Pushing a version tag publishes a GitHub release with both apps attached:
-
-```
-git tag -a v1.2.0 -m "MicRelay 1.2.0"
-git push origin v1.2.0
-```
-
-Keep `versionName`/`versionCode` in `android/app/build.gradle.kts` and
-`__version__` in `windows/micrelay_pc/__init__.py` in step with the tag.
+Every new version gets a GitHub release with both apps attached. To publish one,
+raise `versionName` (and `versionCode`) in `android/app/build.gradle.kts` and
+`__version__` in `windows/micrelay_pc/__init__.py` to the same new number and push
+to `main`. When the builds and tests pass, CI creates the release `v<version>` with
+`MicRelay-<version>-android.apk` and `MicRelay-<version>-windows.exe`. Pushes that
+keep the version as it is don't create a release, and CI fails the release step if
+the two version numbers disagree.
 
 ## Command line (PC)
 
