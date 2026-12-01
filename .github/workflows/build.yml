@@ -54,6 +54,39 @@ jobs:
       - run: python -m pip install numpy
       - run: python -m unittest discover -s windows/tests -v
 
+  release:
+    # Pushing a tag like v1.2.0 publishes a GitHub release with the APK and EXE attached.
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows, tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Collect the builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --name MicRelay-android --dir dl/android
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --name MicRelay-windows --dir dl/windows
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p release
+          cp dl/android/app-debug.apk "release/MicRelay-${version}-android.apk"
+          cp dl/windows/MicRelay.exe "release/MicRelay-${version}-windows.exe"
+          ls -l release
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --repo "${{ github.repository }}" --verify-tag \
+              --title "MicRelay ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes
+          fi
+
   vbcable:
     # Installs the real VB-CABLE driver on a throwaway Windows VM with MicRelay's own
     # installer, then checks that audio from a (fake) phone comes out of "CABLE Output".

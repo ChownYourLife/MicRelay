@@ -58,7 +58,8 @@ Pick one:
 - **As a single EXE:** double-click `windows\build_exe.bat`, which creates
   `windows\dist\MicRelay.exe`. Copy that file anywhere. Python is only needed to
   build it.
-- **From GitHub Actions:** download the `MicRelay-windows` artifact.
+- **From GitHub Actions:** download the `MicRelay-windows` artifact, or the
+  `.exe` from the repository's **Releases** page.
 
 The first time it starts without VB-CABLE, MicRelay offers to install it; click
 **Yes**. There's also an **Install VB-CABLE** button under *Send audio to*.
@@ -139,6 +140,18 @@ MicRelay finds it again by itself.
 | SmartScreen or antivirus warns about MicRelay.exe | The EXE is unsigned, and PyInstaller builds are sometimes flagged. Run from source with `run.bat` instead. |
 
 The PC app writes a log to `%APPDATA%\MicRelay\micrelay.log`.
+
+## Releases
+
+Pushing a version tag publishes a GitHub release with both apps attached:
+
+```
+git tag -a v1.2.0 -m "MicRelay 1.2.0"
+git push origin v1.2.0
+```
+
+Keep `versionName`/`versionCode` in `android/app/build.gradle.kts` and
+`__version__` in `windows/micrelay_pc/__init__.py` in step with the tag.
 
 ## Command line (PC)
 
